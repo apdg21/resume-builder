@@ -2047,6 +2047,13 @@ function blobToBase64(blob) {
 }
 
 
+// A JSON <script> element ends at the first literal "</script>", so a bio or
+// title containing one would close the tag early. Escaping "<" and ">" as
+// \u003c / \u003e keeps the JSON valid and renders identically.
+function safeJsonLd(value) {
+  return JSON.stringify(value, null, 2).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+}
+
 // --- SEO & GOOGLE STRUCTURED DATA INJECTOR (schema.org/Person) ---
 function injectSeoHeadTags(html, data) {
   if (!html || !data) return html;
@@ -2107,7 +2114,7 @@ function injectSeoHeadTags(html, data) {
   <meta property="og:description" content="${safeBio}" />
   <meta property="og:type" content="profile" />
   <script type="application/ld+json" id="rp-google-schema">
-${JSON.stringify(schemaObj, null, 2)}
+${safeJsonLd(schemaObj)}
   </script>`;
 
     if (!html.includes('id="rp-google-schema"') && html.includes('</head>')) {
@@ -2196,6 +2203,61 @@ function setPublishedResumeId(tplKey, id) {
   }
 }
 
+// --- RESUME <-> PORTFOLIO PAIRING ---
+// rpSites is shared with the portfolio builder: { resume: {id, token},
+// portfolio: {id, token} }. The token is the pair_token /api/publish returned
+// for that site and proves this browser published it, so the server can link
+// the two sites (nav link on each) without storing license keys.
+const SITE_PAIRS_STORAGE_KEY = 'rpSites';
+
+function readSitePairs() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SITE_PAIRS_STORAGE_KEY) || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function rememberPublishedSite(type, id, token) {
+  if (!id || !token) return;
+  const pairs = readSitePairs();
+  pairs[type] = { id, token };
+  localStorage.setItem(SITE_PAIRS_STORAGE_KEY, JSON.stringify(pairs));
+}
+
+// A resume pairs with the same person's portfolio, or with their profile when
+// no portfolio exists yet.
+function siblingSiteHeaders() {
+  const pairs = readSitePairs();
+  for (const type of ['portfolio', 'profile']) {
+    const site = pairs[type];
+    if (site && site.id && site.token) {
+      return { 'X-Sibling-Id': site.id, 'X-Sibling-Token': site.token };
+    }
+  }
+  return {};
+}
+
+const LINK_SKIPPED_MESSAGES = {
+  different_name: 'Not linked to your other site: the name on it doesn\'t match this resume.',
+  not_owner: 'Not linked to your other site: it was published with a different license key.',
+  sibling_missing: 'Not linked to your other site: that site no longer exists.',
+};
+
+function pairingNoteHtml(result) {
+  const linked = result && result.linked;
+  if (linked && linked.url) {
+    const label = linked.type === 'profile' ? 'your profile' : 'your portfolio';
+    const back = linked.backlinked
+      ? ''
+      : ` (${label} will show the link back after you update it)`;
+    return `🔗 Linked to ${label}: <a href="${linked.url}" target="_blank" rel="noopener">${linked.url}</a>${back}`;
+  }
+  const msg = result && LINK_SKIPPED_MESSAGES[result.link_skipped];
+  return msg || '';
+}
+
 let currentPreviewData = null;
 
 // One publish at a time: requireLicense() already blocks a second click while
@@ -2245,15 +2307,21 @@ async function publishSiteInner(dataObj) {
   }
   if (publishResult) publishResult.innerHTML = '';
 
+  // Clone: the preview object is also what downloads serialize, so theme and
+  // the design marker must only land in what we publish.
+  const publishedData = { ...dataObj };
   if (currentThemeData) {
-    dataObj.theme = currentThemeData;
+    publishedData.theme = currentThemeData;
   }
+  // Lets "Edit my existing resume" recognise the design exactly instead of
+  // guessing it from the data's shape. Downloads deliberately omit it.
+  publishedData.rpTemplate = key.split('/')[1];
   if (files['index.html']) {
-    files['index.html'].content = injectUserColors(files['index.html'].content, dataObj);
-    files['index.html'].content = injectHiddenSections(files['index.html'].content, dataObj, key);
-    files['index.html'].content = injectSeoHeadTags(files['index.html'].content, dataObj);
+    files['index.html'].content = injectUserColors(files['index.html'].content, publishedData);
+    files['index.html'].content = injectHiddenSections(files['index.html'].content, publishedData, key);
+    files['index.html'].content = injectSeoHeadTags(files['index.html'].content, publishedData);
   }
-  const payload = { ...files, 'data.json': { content: JSON.stringify(dataObj, null, 2), encoding: 'utf-8' } };
+  const payload = { ...files, 'data.json': { content: JSON.stringify(publishedData, null, 2), encoding: 'utf-8' } };
 
   // The name lives in a different place in every template's data.json, so
   // the server derives the branch slug from data.json itself -- one
@@ -2267,6 +2335,7 @@ async function publishSiteInner(dataObj) {
         // /api/publish verifies this itself -- publishing is a paid action.
         ...(window.__licenseKey ? { 'X-License-Key': window.__licenseKey } : {}),
         'X-License-Template': key,
+        ...siblingSiteHeaders(),
       },
       body: JSON.stringify(payload),
     });
@@ -2284,10 +2353,18 @@ async function publishSiteInner(dataObj) {
 
     currentPublishedId = result.resume_id;
     setPublishedResumeId(key, currentPublishedId);
+    rememberPublishedSite('resume', result.resume_id, result.pair_token);
+    const pairingNote = pairingNoteHtml(result);
+    // Not linked (or no portfolio token in this browser): offer the manual page.
+    const manualLinkNote = !result.linked
+      ? 'Published your portfolio on another device? <a href="../portfolio-builder/link-sites.html" style="color:#2563eb; font-weight:600;">Link your sites manually →</a>'
+      : '';
 
     if (publishStatus) { publishStatus.textContent = 'Live!'; publishStatus.className = 'status success'; }
     if (publishResult) {
-      publishResult.innerHTML = `<a href="${result.url}" target="_blank" rel="noopener" class="cta-link">View your live resume →</a> <button type="button" class="secondary" id="copyLinkBtn">Copy link</button>`;
+      publishResult.innerHTML = `<a href="${result.url}" target="_blank" rel="noopener" class="cta-link">View your live resume →</a> <button type="button" class="secondary" id="copyLinkBtn">Copy link</button>`
+        + (pairingNote ? `<p style="margin:8px 0 0; font-size:13px; color:#475569;">${pairingNote}</p>` : '')
+        + (manualLinkNote ? `<p style="margin:6px 0 0; font-size:13px; color:#475569;">${manualLinkNote}</p>` : '');
       document.getElementById('copyLinkBtn')?.addEventListener('click', () => navigator.clipboard.writeText(result.url));
     }
     if (publishBtn) publishBtn.textContent = 'Update published site →';
@@ -2299,6 +2376,8 @@ async function publishSiteInner(dataObj) {
           <span style="color:#059669; font-weight:700;">🎉 Resume is Live!</span>
           <a href="${result.url}" target="_blank" rel="noopener" style="color:#2563eb; font-weight:700; text-decoration:underline;">View live resume →</a>
           <button type="button" id="previewCopyLinkBtn" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; padding:3px 10px; font-size:12px; font-weight:600; cursor:pointer; color:#334155;">📋 Copy link</button>
+          ${pairingNote ? `<span style="flex-basis:100%; font-size:12px; color:#475569;">${pairingNote}</span>` : ''}
+          ${manualLinkNote ? `<span style="flex-basis:100%; font-size:12px; color:#475569;">${manualLinkNote}</span>` : ''}
         </div>
       `;
       const copyBtn = document.getElementById('previewCopyLinkBtn');

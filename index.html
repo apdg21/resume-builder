@@ -308,6 +308,8 @@ src="https://www.facebook.com/tr?id=2153303078555379&ev=PageView&noscript=1"
                         <a href="../resume-templates.html"   class="header-dropdown-item" role="menuitem">Resume Templates</a>
                         <a href="../portfolio-templates.html" class="header-dropdown-item" role="menuitem">Portfolio Templates</a>
                         <a href="index.html"                  class="header-dropdown-item" role="menuitem" aria-current="page">AI Resume Builder</a>
+                        <a href="/portfolio-builder/" class="header-dropdown-item" role="menuitem">Portfolio Builder</a>
+                        <a href="/profile-builder/" class="header-dropdown-item" role="menuitem">Profile Builder</a>
                     </div>
                 </li>
 
@@ -352,6 +354,7 @@ src="https://www.facebook.com/tr?id=2153303078555379&ev=PageView&noscript=1"
                 <li class="header-nav-item" role="none">
                     <a href="../contact.html" class="header-nav-link" role="menuitem">Contact</a>
                 </li>
+                <li class="header-nav-item" role="none"><a href="../portfolio-builder/link-sites.html" class="header-nav-link" role="menuitem">Link Sites</a></li>
 
             </ul>
         </div>
@@ -370,6 +373,31 @@ src="https://www.facebook.com/tr?id=2153303078555379&ev=PageView&noscript=1"
       <div class="sub" style="margin:6px 0 0;">Upload your existing Word or PDF resume and get a live preview of your personal website in minutes.</div>
     </div>
     <a href="resume-form.html" class="cta-link">Fill using form →</a>
+  </div>
+</div>
+
+<div class="wrap" style="margin-top:24px;">
+  <div class="panel" style="padding:16px 22px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <strong style="font-size:14.5px; color:var(--ink);">Already published a resume website?</strong>
+        <div class="sub" style="margin:3px 0 0;">Load it back into the editor — details, colours and theme included — instead of starting over. Loading and editing are free.</div>
+      </div>
+      <button type="button" class="secondary" id="restoreResumeToggle" style="white-space:nowrap;">Edit my existing resume</button>
+    </div>
+    <div id="restoreResumeBody" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+      <div id="restoreResumeRememberedWrap" style="display:none; margin-bottom:10px;">
+        <label for="restoreResumeSelect" style="font-size:12.5px; font-weight:600; color:var(--ink); display:block; margin-bottom:5px;">Sites published from this browser</label>
+        <select id="restoreResumeSelect"></select>
+      </div>
+      <label for="restoreResumeUrl" style="font-size:12.5px; font-weight:600; color:var(--ink); display:block; margin-bottom:5px;">Or paste your live resume link</label>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input id="restoreResumeUrl" type="text" placeholder="https://your-name.resumepro-builds.pages.dev" style="flex:1; min-width:240px; padding:9px 12px; border:1px solid var(--border); border-radius:8px; font-size:13.5px; background:var(--card); color:var(--ink);">
+        <button type="button" id="restoreResumeBtn" class="primary">Open in editor</button>
+      </div>
+      <div style="margin-top:8px; font-size:11.5px; color:var(--ink-soft);">Editing is free and needs no key. Your existing key is only needed when you publish the update.</div>
+      <div class="status" id="restoreResumeStatus"></div>
+    </div>
   </div>
 </div>
 
@@ -609,6 +637,7 @@ src="https://www.facebook.com/tr?id=2153303078555379&ev=PageView&noscript=1"
             <ul class="footer-links">
                 <li><a href="../resume-templates.html">Resume Templates</a></li>
                 <li><a href="../portfolio-templates.html">Portfolio Templates</a></li>
+                <li><a href="../profile-templates.html">Profile Templates</a></li>
                 <li><a href="#">All Templates</a></li>
             </ul>
         </div>
@@ -657,6 +686,8 @@ src="https://www.facebook.com/tr?id=2153303078555379&ev=PageView&noscript=1"
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="mapping-engine.js"></script>
+<script src="site-import.js"></script>
+<script src="draft-store.js"></script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -767,24 +798,27 @@ profilePhotoInput.addEventListener('change', async () => {
 });
 
 // --- Load real schemas (in production: fetched per-template from your storage) ---
-fetch('all_template_schemas.json')
+const schemasReady = fetch('all_template_schemas.json')
   .then(r => r.json())
   .then(data => {
     allSchemas = data;
     populateTemplates();
+    return data;
   })
   .catch(() => {
     statusEl.textContent = 'Could not load the templates. Please refresh the page and try again.';
     statusEl.className = 'status error';
+    return null;
   });
 
 // Deterministic template mappings: once the resume has been read into the
 // master schema, every template can be built locally without another AI call.
-fetch('resume-mappings.json')
+const mappingsReady = fetch('resume-mappings.json')
   .then(r => r.json())
-  .then(data => { MAPPINGS = data; })
+  .then(data => { MAPPINGS = data; return data; })
   .catch(() => {
     console.warn('Could not load template mappings; falling back to per-template AI generation.');
+    return null;
   });
 
 function titleCase(s) {
@@ -834,6 +868,7 @@ async function handleFile(file) {
       extractedFileText = await file.text();
     }
     fileTag.innerHTML = `<span class="filename-tag">${file.name} (${extractedFileText.length.toLocaleString()} chars extracted)</span>`;
+    if (window.RPDrafts) window.RPDrafts.schedule();
   } catch (err) {
     console.error(err);
     fileTag.innerHTML = `<span class="filename-tag is-error">Failed to read ${file.name}</span>`;
@@ -988,6 +1023,7 @@ genBtn.addEventListener('click', async () => {
         if (!(masterProfileData && masterProfileText === inputText)) {
           masterProfileData = await fetchMasterProfile(inputText, signal);
           masterProfileText = inputText;
+          if (window.RPDrafts) window.RPDrafts.schedule();
         }
         resultData = applyMapping(masterProfileData, schema, mapping);
         swapTemplateSampleNames(resultData, schema, masterProfileData.fullName || '');
@@ -1021,6 +1057,7 @@ genBtn.addEventListener('click', async () => {
     document.getElementById('resultActions').style.display = 'block';
 
     document.getElementById('previewBtn').click();   // opens the live preview automatically
+    if (window.RPDrafts) window.RPDrafts.schedule();
   } catch (err) {
     console.error(err);
     if (!(err.name === 'AbortError' && aiRetryPending)) {
@@ -1069,6 +1106,13 @@ function stashEditDraft() {
       sessionStorage.setItem(EDIT_DRAFT_KEY, JSON.stringify({ ...draft, photo: '' }));
     } catch (e) { /* nothing else we can do */ }
   }
+  // A theme picked on this page has to survive the move to resume-form.html too.
+  try {
+    sessionStorage.setItem('rpEditTheme', JSON.stringify({
+      id: (typeof currentThemeId !== 'undefined' && currentThemeId) || 'default',
+      theme: (typeof currentThemeData !== 'undefined' && currentThemeData) || null
+    }));
+  } catch (e) { /* optional */ }
 }
 
 function openEditForm() {
@@ -1078,6 +1122,290 @@ function openEditForm() {
 
 document.getElementById('editInfoBtn').addEventListener('click', openEditForm);
 window.rpEditDetails = openEditForm;
+
+// ── Saved drafts ──────────────────────────────────────────────────────────
+// Every snapshot the builder can take of work done on THIS page. Restoring
+// always continues in resume-form.html, where the details can be edited.
+// This page's <select> uses display names (TIMELESS); the form page uses
+// folder keys (style1), so draft ids are normalized to the folder key.
+function resumeDraftStyleKey() {
+  return (typeof NAME_TO_STYLE_KEY !== 'undefined' && NAME_TO_STYLE_KEY[templateSelect.value]) || templateSelect.value;
+}
+
+function currentResumeDraft() {
+  const styleKey = resumeDraftStyleKey();
+  return {
+    template: styleKey,
+    canonical: masterProfileData || null,
+    rawText: masterProfileText || (activeMode === 'upload' ? extractedFileText : (typeof rawInput !== 'undefined' && rawInput ? rawInput.value.trim() : '')),
+    photo: profilePhotoDataUri || '',
+    generated: !!lastResult,
+    // Publish stores the id under the full template key ("resume/style4"),
+    // so the draft has to read the same sanitized key.
+    siteId: localStorage.getItem('publishedResumeId_resume_' + styleKey) || '',
+    theme: (typeof currentThemeData !== 'undefined' && currentThemeData) || null,
+    themeId: (typeof currentThemeId !== 'undefined' && currentThemeId) || 'default'
+  };
+}
+
+function continueResumeDraft(record) {
+  stashDraftForForm(record);
+  window.location.href = 'resume-form.html';
+}
+
+function stashDraftForForm(record) {
+  try {
+    sessionStorage.setItem(EDIT_DRAFT_KEY, JSON.stringify({
+      template: record.template,
+      data: record.canonical || null,
+      photo: record.photo || '',
+      rawText: record.rawText || '',
+      source: record.source || ''
+    }));
+    sessionStorage.setItem('rpEditTheme', JSON.stringify({
+      id: record.themeId || 'default',
+      theme: record.theme || null
+    }));
+  } catch (e) { /* storage full — the form can still be filled by hand */ }
+}
+
+if (window.RPDrafts) {
+  window.RPDrafts.boot({
+    kind: 'resume',
+    getRecord: currentResumeDraft,
+    labelFor: function (style) {
+      var opt = templateSelect && templateSelect.querySelector('option[value="' + style + '"]');
+      if (opt) return opt.textContent.trim();
+      var opt2 = templateSelect && Array.prototype.find.call(templateSelect.options, function (o) {
+        return (typeof NAME_TO_STYLE_KEY !== 'undefined' && NAME_TO_STYLE_KEY[o.value]) === style;
+      });
+      return opt2 ? opt2.textContent.trim() : '';
+    },
+    onContinue: continueResumeDraft
+  });
+}
+
+// ── Edit an existing published resume ────────────────────────────────────
+// Loads the site's data.json through /api/site-data, finds which design it
+// was published with, and maps it back to the master schema so resume-form
+// can edit it like any other resume. Free; publishing stays licensed.
+function styleToSchemaName() {
+  var out = {};
+  if (typeof NAME_TO_STYLE_KEY === 'undefined') return out;
+  Object.keys(NAME_TO_STYLE_KEY).forEach(function (name) { out[NAME_TO_STYLE_KEY[name]] = name; });
+  return out;
+}
+
+function styleDisplayName(style) {
+  var schemaName = styleToSchemaName()[style];
+  if (!schemaName) return style || '';
+  var opt = templateSelect && templateSelect.querySelector('option[value="' + schemaName + '"]');
+  if (opt) return opt.textContent.trim();
+  return schemaName.charAt(0) + schemaName.slice(1).toLowerCase();
+}
+
+function rememberedResumeSites() {
+  var found = [];
+  var add = function (id, style) {
+    if (!id || found.some(function (s) { return s.id === id; })) return;
+    found.push({ id: id, style: style || '' });
+  };
+  try {
+    var pairs = JSON.parse(localStorage.getItem('rpSites') || '{}');
+    if (pairs && pairs.resume && pairs.resume.id) add(pairs.resume.id);
+  } catch (e) { /* ignore */ }
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var key = localStorage.key(i);
+      var match = key && key.match(/^publishedResumeId_resume_(style\d+)$/);
+      if (match) add(localStorage.getItem(key), match[1]);
+    }
+    var legacyId = localStorage.getItem('publishedResumeId');
+    var legacyTpl = (localStorage.getItem('publishedResumeTemplate') || '').replace(/^resume[\/_]/, '');
+    if (legacyId) add(legacyId, legacyTpl);
+  } catch (e) { /* ignore */ }
+  return found;
+}
+
+function initResumeRestore() {
+  var toggle = document.getElementById('restoreResumeToggle');
+  var body = document.getElementById('restoreResumeBody');
+  var select = document.getElementById('restoreResumeSelect');
+  var wrap = document.getElementById('restoreResumeRememberedWrap');
+  var input = document.getElementById('restoreResumeUrl');
+  var btn = document.getElementById('restoreResumeBtn');
+  var statusEl = document.getElementById('restoreResumeStatus');
+  var importer = window.RPSiteImport;
+  if (!toggle || !body || !select || !wrap || !input || !btn || !statusEl || !importer) return;
+
+  var setStatus = function (text, kind) {
+    statusEl.textContent = text || '';
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  };
+
+  var fillRemembered = function (records) {
+    var known = rememberedResumeSites();
+    (records || []).forEach(function (r) {
+      if (r && r.siteId) known.push({ id: r.siteId, style: r.template });
+    });
+    var seen = {};
+    known = known.filter(function (s) {
+      if (!s.id || seen[s.id]) return false;
+      seen[s.id] = true;
+      return true;
+    });
+    if (!known.length) { wrap.style.display = 'none'; return; }
+    select.innerHTML = '<option value="">Choose a published resume…</option>' + known.map(function (s) {
+      var label = s.style ? styleDisplayName(s.style) : '';
+      return '<option value="' + s.id + '">' + (label ? label + ' · ' : '') + s.id + '</option>';
+    }).join('');
+    wrap.style.display = '';
+  };
+
+  var loadDrafts = function () {
+    if (!window.RPDrafts) return Promise.resolve([]);
+    return window.RPDrafts.list('resume').catch(function () { return []; });
+  };
+
+  toggle.addEventListener('click', function () {
+    var open = body.style.display === 'none' || !body.style.display;
+    body.style.display = open ? 'block' : 'none';
+    toggle.textContent = open ? 'Hide editor' : 'Edit my existing resume';
+    if (open && !select.options.length) {
+      loadDrafts().then(fillRemembered);
+    }
+  });
+
+  select.addEventListener('change', function () {
+    if (select.value) input.value = select.value;
+  });
+
+  var busy = false;
+  async function openSite() {
+    if (busy) return;
+    var raw = (input.value || '').trim() || select.value || '';
+    var id = importer.parseSiteId(raw);
+    if (!id) {
+      setStatus('Paste the link we gave you when you published (e.g. https://your-name.resumepro-builds.pages.dev) or just the site name.', 'error');
+      return;
+    }
+    if (importer.siteKind(id) === 'portfolio') {
+      setStatus('That is a portfolio link. Open the portfolio builder and use “Edit my existing portfolio”.', 'error');
+      return;
+    }
+
+    busy = true;
+    var previousText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Loading…';
+    setStatus('Looking up your published resume…');
+
+    try {
+      var records = await loadDrafts();
+      var localDraft = (records || []).filter(function (r) { return r && r.siteId === id; })[0];
+      if (localDraft) {
+        // This browser already had the site open — its saved draft is the
+        // most recent state of that work. The live site is still untouched
+        // until the person publishes again.
+        stashDraftForForm({
+          template: localDraft.template,
+          canonical: localDraft.canonical || null,
+          photo: localDraft.photo || '',
+          rawText: localDraft.rawText || '',
+          theme: localDraft.theme || null,
+          themeId: localDraft.themeId || 'default',
+          source: 'published'
+        });
+        window.location.href = 'resume-form.html';
+        return;
+      }
+
+      var config = await Promise.all([schemasReady, mappingsReady]);
+      var schemas = config[0];
+      var mappings = config[1];
+      if (!schemas || !mappings) {
+        throw new Error('The builder files did not load. Refresh the page and try again.');
+      }
+
+      var site = await importer.fetchSite(id);
+      var data = site.data;
+
+      var styleToName = styleToSchemaName();
+      var samples = {};
+      Object.keys(mappings).forEach(function (style) {
+        var name = styleToName[style];
+        if (name && schemas.resume_templates && schemas.resume_templates[name]) {
+          samples[style] = schemas.resume_templates[name];
+        }
+      });
+
+      var detected = importer.detectTemplate(data, mappings, { samples: samples });
+      if (!detected.key) {
+        setStatus('We could not tell which design that resume uses. It may predate this builder — try republishing it once from the builder, then open it here.', 'error');
+        return;
+      }
+
+      var canonical = importer.reverseMapping(data, mappings[detected.key], {
+        sample: samples[detected.key],
+        kind: 'resume'
+      });
+      if (!canonical || !Object.keys(canonical).length) {
+        setStatus('That resume loaded but had no details we could fill in. If it looks fine on the live site, republish it from the builder and try again.', 'error');
+        return;
+      }
+
+      var themeRecord = importer.themeFromData(
+        data,
+        typeof THEME_PRESETS !== 'undefined' ? THEME_PRESETS : null
+      );
+
+      // Remember the site under this design so a later publish updates the
+      // same live address instead of creating a new one.
+      if (typeof setPublishedResumeId === 'function') {
+        setPublishedResumeId('resume/' + detected.key, id);
+      } else {
+        try {
+          localStorage.setItem('publishedResumeId_resume_' + detected.key, id);
+          localStorage.setItem('publishedResumeTemplate', 'resume_' + detected.key);
+          localStorage.setItem('publishedResumeId', id);
+        } catch (e) { /* ignore */ }
+      }
+
+      var guessed = detected.method === 'shape' && !detected.confident;
+      sessionStorage.setItem('rpRestoreNote', guessed
+        ? 'Loaded your published resume. We matched it to the ' + styleDisplayName(detected.key) + ' design — if that is not the one, pick yours from the design dropdown; your details are kept.'
+        : 'Loaded your published resume. Edit anything, then publish to update your live site.');
+
+      stashDraftForForm({
+        template: detected.key,
+        canonical: canonical,
+        photo: typeof canonical.profileImage === 'string' ? canonical.profileImage : '',
+        rawText: '',
+        theme: themeRecord && themeRecord.theme,
+        themeId: themeRecord ? themeRecord.id : 'default',
+        source: 'published'
+      });
+      window.location.href = 'resume-form.html';
+    } catch (err) {
+      setStatus(err && err.message ? err.message : 'Could not load that resume just now. Try again in a minute.', 'error');
+    } finally {
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = previousText;
+    }
+  }
+
+  btn.addEventListener('click', openSite);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); openSite(); }
+  });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initResumeRestore);
+} else {
+  initResumeRestore();
+}
 </script>
 <script src="../header.js"></script>
 <script src="user-colors.js"></script>

@@ -1,6 +1,7 @@
 [
   { "path": "fullName", "label": "Full name", "type": "text", "section": "Basics", "required": true },
   { "path": "jobTitle", "label": "Job title / headline", "type": "text", "section": "Basics" },
+  { "path": "availability", "label": "Availability / status badge (leave empty to hide)", "type": "text", "section": "Basics" },
   { "path": "profileImage", "label": "Profile photo", "type": "image", "section": "Basics" },
   {
     "path": "heroImage", "label": "Hero image (leave empty to keep the design’s photo)", "type": "image", "section": "Basics",

@@ -329,6 +329,8 @@ src="https://www.facebook.com/tr?id=2153303078555379&ev=PageView&noscript=1"
                         <a href="../resume-templates.html"   class="header-dropdown-item" role="menuitem">Resume Templates</a>
                         <a href="../portfolio-templates.html" class="header-dropdown-item" role="menuitem">Portfolio Templates</a>
                         <a href="index.html"                  class="header-dropdown-item" role="menuitem">AI Resume Builder</a>
+                        <a href="/portfolio-builder/" class="header-dropdown-item" role="menuitem">Portfolio Builder</a>
+                        <a href="/profile-builder/" class="header-dropdown-item" role="menuitem">Profile Builder</a>
                     </div>
                 </li>
 
@@ -373,6 +375,7 @@ src="https://www.facebook.com/tr?id=2153303078555379&ev=PageView&noscript=1"
                 <li class="header-nav-item" role="none">
                     <a href="../contact.html" class="header-nav-link" role="menuitem">Contact</a>
                 </li>
+                <li class="header-nav-item" role="none"><a href="../portfolio-builder/link-sites.html" class="header-nav-link" role="menuitem">Link Sites</a></li>
 
             </ul>
         </div>
@@ -730,6 +733,7 @@ src="https://www.facebook.com/tr?id=2153303078555379&ev=PageView&noscript=1"
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="mapping-engine.js"></script>
+<script src="draft-store.js"></script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 </script>
@@ -835,7 +839,8 @@ Promise.all([
   var editorReady = window.ResumeEditor &&
     (window.ResumeEditor.isActive() || window.ResumeEditor.init());
   if (!editorReady) renderForm();
-  restoreEditDraft();
+  var carried = restoreEditDraft();
+  initDraftAutosave(carried);
 }).catch(err => {
   console.error(err);
   document.getElementById('genStatus').textContent = 'Could not load the form. Please refresh the page and try again.';
@@ -1214,8 +1219,13 @@ function restoreEditDraft() {
   } catch (e) {
     draft = null;
   }
-  if (!draft || typeof draft !== 'object') return;
+  if (!draft || typeof draft !== 'object') return false;
   sessionStorage.removeItem('rpEditDraft');
+  let restoreNote = '';
+  try {
+    restoreNote = sessionStorage.getItem('rpRestoreNote') || '';
+    sessionStorage.removeItem('rpRestoreNote');
+  } catch (e) { /* optional */ }
 
   if (draft.template && [...templateSelect.options].some(o => o.value === draft.template)) {
     templateSelect.value = draft.template;
@@ -1232,7 +1242,11 @@ function restoreEditDraft() {
   const statusEl = document.getElementById('prefillStatus');
   if (draft.data) {
     populateFormFromData(draft.data);
-    statusEl.textContent = 'Your details were carried over from the builder. Edit anything, then generate your website again.';
+    if (!restoreNote && draft.source === 'published') {
+      restoreNote = 'Loaded your published resume. Edit anything, then publish to update your live site.';
+    }
+    statusEl.textContent = restoreNote
+      || 'Your details were carried over from the builder. Edit anything, then generate your website again.';
     statusEl.className = 'status success';
   } else if (draft.rawText) {
     document.getElementById('tabPaste').click();
@@ -1240,12 +1254,90 @@ function restoreEditDraft() {
     statusEl.textContent = 'Your resume text was carried over. Click Auto-fill form to fill the fields, then edit them.';
     statusEl.className = 'status';
   } else {
-    return;
+    return false;
   }
 
   const rail = document.getElementById('editorStructure');
   if (rail) rail.scrollIntoView({ block: 'start' });
   else formEl.scrollIntoView({ block: 'start' });
+  return true;
+}
+
+// ── Saved drafts ──────────────────────────────────────────────────────────
+// The page always opens empty, so without this a refresh or a trip to the
+// Gumroad checkout (and back later) meant re-entering everything.
+function currentFormDraft() {
+  const canonical = (window.ResumeEditor && window.ResumeEditor.isActive())
+    ? window.ResumeEditor.getCanonical()
+    : collectFormData();
+  return {
+    template: templateSelect.value,
+    canonical: canonical,
+    photo: profileImageDataUri || '',
+    generated: !!lastResult,
+    siteId: localStorage.getItem('publishedResumeId_resume_' + templateSelect.value) || '',
+    theme: (typeof currentThemeData !== 'undefined' && currentThemeData) || null,
+    themeId: (typeof currentThemeId !== 'undefined' && currentThemeId) || 'default'
+  };
+}
+
+function applyDraftTheme(record) {
+  if (!record || (!record.theme && !record.themeId)) return;
+  const themeId = record.themeId || record.id || 'default';
+  try {
+    if (record.theme && typeof window.selectTheme === 'function') {
+      window.selectTheme(themeId, record.theme);
+    } else if (record.theme) {
+      window.userSelectedTheme = record.theme;
+    }
+  } catch (e) { /* theme is optional */ }
+}
+
+function initDraftAutosave(carried) {
+  // Theme chosen on the upload page (or before a refresh) — restore it now
+  // that the preview/sidebar controls are loaded.
+  try {
+    const raw = sessionStorage.getItem('rpEditTheme');
+    if (raw) {
+      sessionStorage.removeItem('rpEditTheme');
+      applyDraftTheme(JSON.parse(raw));
+    }
+  } catch (e) { /* optional */ }
+
+  if (!window.RPDrafts) return;
+  window.RPDrafts.boot({
+    kind: 'resume',
+    skipPrompt: !!carried,
+    getRecord: currentFormDraft,
+    labelFor: function (style) {
+      const opt = templateSelect.querySelector('option[value="' + style + '"]');
+      return opt ? opt.textContent.trim() : '';
+    },
+    onContinue: function (record) {
+      if (record.template && [...templateSelect.options].some(o => o.value === record.template)) {
+        templateSelect.value = record.template;
+        templateSelect.dispatchEvent(new Event('change'));
+      }
+      applyDraftTheme(record);
+      if (record.canonical) {
+        if (window.ResumeEditor && window.ResumeEditor.isActive()) window.ResumeEditor.setCanonical(record.canonical);
+        else populateFormFromData(record.canonical);
+      }
+      if (record.photo && !profileImageDataUri) {
+        profileImageDataUri = record.photo;
+        const preview = document.getElementById('profileImagePreview');
+        if (preview) preview.src = record.photo;
+      }
+      const statusEl = document.getElementById('prefillStatus');
+      if (statusEl) {
+        statusEl.textContent = 'Your saved draft was restored. Edit anything, then generate your website again.';
+        statusEl.className = 'status success';
+      }
+      const rail = document.getElementById('editorStructure');
+      if (rail) rail.scrollIntoView({ block: 'start' });
+      else formEl.scrollIntoView({ block: 'start' });
+    }
+  });
 }
 
 // resume-mappings.json is keyed by style1..style20 (matches the dropdown),
@@ -1354,6 +1446,7 @@ document.getElementById('generateBtn').addEventListener('click', async () => {
     }
     window.lastResult = lastResult;
     document.getElementById('resultBox').textContent = JSON.stringify(lastResult, null, 2);
+    if (window.RPDrafts) window.RPDrafts.schedule();
 
     statusEl.textContent = 'Your website is ready.';
     statusEl.className = 'status success';

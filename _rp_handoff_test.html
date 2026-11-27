@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>temp handoff test</title>
+<script>
+// TEMPORARY test harness: simulates the draft that index.html stashes when the
+// user clicks "Edit" on the AI-upload preview, then lands on the editor.
+sessionStorage.setItem('rpEditDraft', JSON.stringify({
+  template: 'style11',
+  data: {
+    fullName: 'Grace Hopper',
+    jobTitle: 'Computer Scientist',
+    summary: 'Pioneer of compiler design and the COBOL language.',
+    contact: {
+      email: 'grace@example.com',
+      phone: '+1 555 0100',
+      location: 'Arlington, VA',
+      website: 'grace.example'
+    },
+    socialLinks: [{ platform: 'LinkedIn', url: 'https://linkedin.com/in/grace' }],
+    skills: [{ name: 'COBOL', level: 95 }, { name: 'Compilers', level: 88 }],
+    languages: [{ name: 'English', level: 100 }],
+    experience: [{
+      jobTitle: 'Rear Admiral', company: 'US Navy', location: 'Arlington',
+      startDate: '1943', endDate: '1986', bullets: ['Designed the first compiler']
+    }],
+    education: [{
+      degree: 'PhD Mathematics', institution: 'Yale University',
+      startDate: '1934', endDate: '1938', description: 'Dissertation on abstract algebra'
+    }],
+    projects: [{ name: 'COBOL Compiler', description: 'First business-language compiler', liveUrl: '', codeUrl: '' }],
+    references: []
+  },
+  photo: '',
+  rawText: ''
+}));
+location.href = 'resume-form.html';
+</script>

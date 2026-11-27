@@ -226,6 +226,7 @@
     "scalar": {
       "fullName": "name",
       "jobTitle": "title",
+      "availability": "profile.eyebrow",
       "summary": "about",
       "profileImage": "profile.image",
       "heroImage": {
@@ -297,7 +298,6 @@
       }
     },
     "clear": [
-      "profile.eyebrow",
       "awards"
     ],
     "clearIfBlank": {
@@ -878,10 +878,11 @@
     }
   },
   "style14": {
-    "_note": "Skills are grouped by category ([{category,items:[...]}]) — the master form's optional 'category' field becomes a column (via groupedArrays groupBy); skills without one fall into a single 'Skills' group. Languages always get their own 'Languages' group. about.description is an array of paragraphs, not a single string — the one summary field is wrapped in a single-element array (via scalar's wrapInArray). about.stats cards come from the master 'stats' repeatable (value/label). The design's hero photo (hero.image) is replaced only when the master 'heroImage' is supplied; otherwise the template's own artwork stays. hero.title here is the person's TAGLINE/job title, not their name (profile.name holds the actual name). KNOWN LIMITATIONS: awards is a template-only bonus section not collected by the master form, left untouched. about.personal_info.availability (a status message) is also left as the template's own default, since only its sibling email/location fields are touched.",
+    "_note": "Skills are grouped by category ([{category,items:[...]}]) — the master form's optional 'category' field becomes a column (via groupedArrays groupBy); skills without one fall into a single 'Skills' group. Languages always get their own 'Languages' group. about.description is an array of paragraphs, not a single string — the one summary field is wrapped in a single-element array (via scalar's wrapInArray). about.stats cards come from the master 'stats' repeatable (value/label). The design's hero photo (hero.image) is replaced only when the master 'heroImage' is supplied; otherwise the template's own artwork stays. hero.title here is the person's TAGLINE/job title, not their name (profile.name holds the actual name). KNOWN LIMITATIONS: awards is a template-only bonus section not collected by the master form, left untouched. about.personal_info.availability comes from the master 'availability' badge field; the template hides the hero badge and the About row when it is blank.",
     "scalar": {
       "fullName": "profile.name",
       "jobTitle": "hero.title",
+      "availability": "about.personal_info.availability",
       "summary": {
         "path": "about.description",
         "wrapInArray": true
@@ -992,6 +993,7 @@
     "scalar": {
       "fullName": "name",
       "jobTitle": "title",
+      "availability": "profile.eyebrow",
       "summary": "about",
       "profileImage": "profile.image",
       "contact.email": "contact.email",
@@ -1124,6 +1126,7 @@
     "_note": "Name is split via splitName below, not scalar mapping. Photo field was added to this template (previously had none).",
     "scalar": {
       "jobTitle": "personalInfo.jobTitle",
+      "availability": "personalInfo.availability",
       "summary": "about",
       "profileImage": "personalInfo.profileImage",
       "contact.email": "personalInfo.email",
@@ -1547,6 +1550,7 @@
     "_note": "Name is split via splitName below, not scalar mapping. Photo field was added to this template (previously had none).",
     "scalar": {
       "jobTitle": "personalInfo.jobTitle",
+      "availability": "personalInfo.availability",
       "summary": "about",
       "profileImage": "personalInfo.profileImage",
       "contact.email": "personalInfo.email",
@@ -1618,6 +1622,7 @@
     "_note": "Name is split via splitName below, not scalar mapping. Photo field was added to this template (previously had none).",
     "scalar": {
       "jobTitle": "personalInfo.jobTitle",
+      "availability": "personalInfo.availability",
       "summary": "about",
       "profileImage": "personalInfo.profileImage",
       "contact.email": "personalInfo.email",
