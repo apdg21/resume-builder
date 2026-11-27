@@ -893,6 +893,12 @@ function populateResume(data) {
   document.getElementById('emailVal').textContent = p.email;
   document.getElementById('phoneVal').textContent = p.phone;
   document.getElementById('locationVal').textContent = p.location;
+  const heroLabel = document.getElementById('heroLabel');
+  if (heroLabel) {
+    const availability = (p.availability || '').trim();
+    heroLabel.textContent = availability;
+    heroLabel.style.display = availability ? '' : 'none';
+  }
   document.getElementById('footerName').textContent = fullName;
   document.getElementById('navLogo').innerHTML = `<i class="fas fa-star"></i> ${p.firstName} ${p.lastName.charAt(0)}.`;
   document.getElementById('aboutText').textContent = data.about;
@@ -1150,5 +1156,6 @@ function setupNavHighlight() {
 
 <script src="assets/jspdf.umd.min.js"></script>
 <script src="assets/rp-pdf.js"></script>
+  <script src="assets/rp-site-link.js" defer></script>
 </body>
 </html>
